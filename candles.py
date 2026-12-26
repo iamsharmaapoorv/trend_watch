@@ -14,7 +14,7 @@ TIMEOUT = 15
 
 GROWW_URL = "https://groww.in/v1/api/charting_service/v2/chart/exchange/NSE/segment/CASH/{symbol}"
 YAHOO_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
-YAHOO_SYMBOLS = {"NIFTY": "%5ENSEI", "BANKNIFTY": "%5ENSEBANK"}
+YAHOO_SYMBOLS = {"NIFTY": "%5ENSEI", "BANKNIFTY": "%5ENSEBANK", "INDIAVIX": "%5EINDIAVIX"}
 
 
 class DataError(RuntimeError):

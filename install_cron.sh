@@ -8,7 +8,10 @@ ENV_FILE="${SCRIPT_DIR}/.env"
 PYTHON_BIN="${PYTHON_BIN:-$(command -v python3)}"
 CRON_BEGIN="# BEGIN trend_watch managed cron"
 CRON_END="# END trend_watch managed cron"
-RUN="cd ${SCRIPT_DIR} && set -a && . ${ENV_FILE} && set +a && flock -n ${SCRIPT_DIR}/.trend_watch.lock ${PYTHON_BIN} trend_watch.py"
+ENV_SETUP="cd ${SCRIPT_DIR} && set -a && . ${ENV_FILE} && set +a"
+RUN="${ENV_SETUP} && flock -n ${SCRIPT_DIR}/.trend_watch.lock ${PYTHON_BIN} trend_watch.py"
+# The VIX update uses no saved state, so it runs without the lock and is never skipped by it.
+RUN_VIX="${ENV_SETUP} && ${PYTHON_BIN} trend_watch.py --vix"
 
 if [[ -z "${PYTHON_BIN}" ]]; then
   echo "python3 not found in PATH and PYTHON_BIN was not provided." >&2
@@ -22,10 +25,13 @@ fi
 
 # Times are UTC. Every 5 minutes, one minute after each 5m candle closes, 08:31-15:26 IST
 # (runs outside 09:20-15:30 IST exit immediately). Then one archive run after the close.
+# India VIX update at 09:30 and 12:30 IST.
 CRON_BLOCK=$(cat <<EOF
 ${CRON_BEGIN}
 1-59/5 3-9 * * 1-5 ${RUN}
 35 10 * * 1-5 ${RUN} --archive
+0 4 * * 1-5 ${RUN_VIX}
+0 7 * * 1-5 ${RUN_VIX}
 ${CRON_END}
 EOF
 )

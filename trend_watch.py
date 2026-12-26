@@ -7,6 +7,7 @@ Usage:
   trend_watch.py --replay DAY    step through a past day (YYYY-MM-DD) and print its alerts
   trend_watch.py --summary [N]   journal results for the last N days (default 30)
   trend_watch.py --test-alert    send a test message to Telegram
+  trend_watch.py --vix           send the current India VIX (add --dry-run to print it instead)
   trend_watch.py --archive       save recent complete days of candles to archive/
 """
 import argparse
@@ -30,6 +31,7 @@ STATE_PATH = BASE_DIR / ".trend_watch_state.json"
 JOURNAL_PATH = BASE_DIR / "journal.csv"
 HOLD_STATS_PATH = BASE_DIR / "hold_stats.json"
 SOURCES = (("groww", fetch_groww), ("yahoo", fetch_yahoo))
+VIX = "INDIAVIX"
 RUN_FROM = SESSION_OPEN + 5  # first 5m candle has closed
 STALE_AFTER = 2 * FIVE_MIN  # latest completed candle may lag this much
 ENTRY_MAX_AGE = FIVE_MIN  # an entry older than this is sent at a stale price, so it is dropped
@@ -185,6 +187,38 @@ def run_once(now_ts, cfg, state, send, sources=SOURCES, journal_path=JOURNAL_PAT
     return state
 
 
+def build_vix_message(candles, now_ts: int) -> str:
+    """India VIX now, against the previous session's last candle, with today's range."""
+    today = session_completed(candles, now_ts)
+    last = today[-1]
+    text = f"📊 India VIX {last.close:.2f}"
+    before = [c for c in candles if ist_day(c.ts) < ist_day(now_ts)]
+    if before:
+        change = last.close - before[-1].close
+        text += f" ({change:+.2f}, {change / before[-1].close * 100:+.1f}% vs previous close {before[-1].close:.2f})"
+    return (f"{text}\nToday's range {min(c.low for c in today):.2f} to {max(c.high for c in today):.2f}. "
+            f"As of {ist_str(last.ts + FIVE_MIN, '%H:%M')} IST.")
+
+
+def run_vix(now_ts, send, sources=SOURCES, retry_wait=3.0) -> bool:
+    """Send one India VIX update. Silent on holidays; says so if the data sources fail."""
+    candles, down = gather(now_ts, sources, (VIX,))
+    if VIX in candles:
+        text = build_vix_message(candles[VIX], now_ts)
+    elif down:
+        text = "⚠️ trend_watch: India VIX is unavailable; no fresh data from Groww or Yahoo."
+    else:
+        logging.info("No India VIX session today; nothing sent.")
+        return False
+    if not send(text):
+        time.sleep(retry_wait)
+        if not send(text):
+            logging.error("India VIX update not delivered.")
+            return False
+    logging.info("India VIX update sent.")
+    return True
+
+
 def load_hold_stats() -> dict | None:
     try:
         return json.loads(HOLD_STATS_PATH.read_text())
@@ -239,6 +273,7 @@ def main() -> None:
     parser.add_argument("--summary", nargs="?", const=30, type=int, metavar="DAYS")
     parser.add_argument("--test-alert", action="store_true")
     parser.add_argument("--archive", action="store_true")
+    parser.add_argument("--vix", action="store_true")
     args = parser.parse_args()
     cfg = load_config()
 
@@ -269,8 +304,14 @@ def main() -> None:
         def show(text):
             print(f"\n--- would send ---\n{text}")
             return True
+        if args.vix:
+            run_vix(now_ts, show)
+            return
         run_once(now_ts, cfg, StateStore(STATE_PATH).load(), show, journal_path=Path("/dev/null"),
                  hold_stats=load_hold_stats())
+        return
+    if args.vix:
+        run_vix(now_ts, TelegramAlert().send)
         return
 
     store = StateStore(STATE_PATH)

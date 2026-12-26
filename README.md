@@ -33,12 +33,16 @@ backtest's first 44 days.
 Alerts: `ENTRY`, `EXIT`, a "suggested hold reached" note, and a once-a-day warning if both data
 sources (Groww, then Yahoo) fail.
 
+India VIX is also sent at 09:30 and 12:30 IST on trading days: the latest value, the change from the
+previous close, and the day's range. It is information only and does not affect the signals.
+
 ## Commands
 
 ```
 python3 trend_watch.py --dry-run            # evaluate now, print, send nothing
 python3 trend_watch.py --replay 2026-11-19  # what would have fired on a past day
 python3 trend_watch.py --summary 30         # journal results, last 30 days
+python3 trend_watch.py --vix --dry-run      # print the India VIX update, send nothing
 python3 trend_watch.py --test-alert         # check Telegram delivery
 python3 backtest.py                         # full backtest (about 25 seconds)
 python3 backtest.py --write-hold-stats      # refresh the "History" line used in alerts
@@ -50,7 +54,7 @@ python3 -m unittest discover tests
 1. `cp .env.example .env` and fill in `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
 2. `python3 trend_watch.py --test-alert`
 3. `./install_cron.sh` adds its own block to the crontab (every 5 minutes in market hours, plus
-   a daily archive run), keeps a backup of the old crontab, and prints the diff.
+   a daily archive run and the two India VIX updates), keeps a backup of the old crontab, and prints the diff.
 
 Settings live in `config.py`; each can be overridden in `.env` (see `.env.example`). Set
 `TREND_WATCH_PAPER=0` to drop the PAPER tag.
